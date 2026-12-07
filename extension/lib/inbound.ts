@@ -28,6 +28,8 @@ export type Inbound = {
   readonly triage: (message: Scorable) => Promise<Relevance>;
   readonly groupName: (chat: GroupChat) => Promise<string | undefined>;
   readonly senderName: (jid: string, fallback: string) => Promise<string>;
+  /** The word for the owner where a mention of them stays in the text. */
+  readonly ownerMention?: string;
   /** What was said in the chat before the message. It never fails. */
   readonly earlier: (chat: Chat, id: string) => Promise<readonly Message[]>;
   /** Anyone can write, and each message costs model calls. */
@@ -77,7 +79,7 @@ async function tell(message: IncomingMessage, inbound: Inbound): Promise<Outcome
 async function judge(message: IncomingMessage, inbound: Inbound): Promise<Judged | null> {
   if (message.why === "mention") {
     const { senderJid: _, mentioned, ...mention } = message;
-    const [text, group] = await Promise.all([nameMentions(mention.text, mentioned, inbound.senderName), inbound.groupName(mention.chat)]);
+    const [text, group] = await Promise.all([nameMentions(mention.text, mentioned, inbound.senderName, inbound.ownerMention), inbound.groupName(mention.chat)]);
     return { ...mention, text, group, relevance: "mentioned" };
   }
   const { senderJid: _, ...clean } = message;

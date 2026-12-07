@@ -169,7 +169,7 @@ test("a mention from GOWA becomes a signed event at the webhook", async (t) => {
   const raw = JSON.stringify({
     event: "message",
     device_id: ME,
-    payload: { id: "g1", chat_id: "120363000000000000@g.us", is_from_me: false, body: "Are you there?", sender_display_name: "Ana", timestamp: "t", mentions: [ME] },
+    payload: { id: "g1", chat_id: "120363000000000000@g.us", is_from_me: false, body: "@5491100000000 Are you there? Bea asked @5491100000000 too", sender_display_name: "Ana", timestamp: "t", mentions: [ME] },
   });
   const response = await app(gowaEvent(raw));
   assert.equal(response.status, 202);
@@ -178,7 +178,7 @@ test("a mention from GOWA becomes a signed event at the webhook", async (t) => {
   const event = JSON.parse(posted.body) as { id: string; from: string; text: string };
   assert.equal(event.id, "g1");
   assert.match(event.from, /^~Ana /);
-  assert.match(event.text, /^You were mentioned in the WhatsApp group \(no name\):\nAre you there\?/);
+  assert.match(event.text, /^You were mentioned in the WhatsApp group \(no name\):\nAre you there\? Bea asked @you too\n/);
   assert.equal(createHmac("sha256", HOOK_SECRET).update(posted.body).digest("hex"), posted.signature?.replace("sha256=", ""));
   assert.equal(SIGNATURE_HEADER, "x-hub-signature-256");
 });

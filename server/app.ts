@@ -34,6 +34,8 @@ export function createApp(options: AppOptions): Handler {
   const { events, fetcher = fetch } = options;
   const inbound = events
     ? whatsappInbound<typeof background>({
+        // The event speaks to the owner, so a mention of them that stays in the text reads "@you".
+        ownerMention: "you",
         async alert(alert) {
           await deliver(events, eventOf(alert), fetcher);
           return async () => DELIVERED;

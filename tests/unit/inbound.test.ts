@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { test } from "node:test";
 import { DirectChat } from "../../extension/lib/chat.ts";
 import { type Alert, alertPrompt, type Inbound, receive } from "../../extension/lib/inbound.ts";
-import { parseIncoming } from "../../extension/lib/incoming.ts";
+import { nameMentions, parseIncoming } from "../../extension/lib/incoming.ts";
 import { relevanceOf, triage } from "../../extension/lib/triage.ts";
 import { serve } from "./serve.ts";
 
@@ -137,7 +137,7 @@ test("a mention always alerts, with the name of its group and without a score", 
   assert.partialDeepStrictEqual(result.alerts, [{ why: "mention", relevance: "mentioned", group: "name of 1@g.us" }]);
 });
 
-test("a mention names the people it mentions, the owner as owner, and passes on no number", async () => {
+test("a mention names the people it mentions, drops the owner's opening mention, and passes on no number", async () => {
   const ANA = "5491100000002@s.whatsapp.net";
   const LOST = "5491100000003@s.whatsapp.net";
   const body = "@5491100000000 @5491100000002 @5491100000003 dinner? @5491100000004 is only typed";
@@ -150,8 +150,21 @@ test("a mention names the people it mentions, the owner as owner, and passes on 
     },
   });
   assert.equal(result.alerts.length, 1);
-  assert.equal("text" in result.alerts[0]! && result.alerts[0].text, "@owner @Ana @someone dinner? @5491100000004 is only typed");
+  assert.equal("text" in result.alerts[0]! && result.alerts[0].text, "@Ana @someone dinner? @5491100000004 is only typed");
   assert.doesNotMatch(JSON.stringify(result.alerts), /5491100000000|5491100000002|5491100000003/);
+});
+
+test("a mention of the owner that opens or closes the text is dropped; one inside it stays", async () => {
+  const me = [{ jid: ME, owner: true }];
+  const name = (text: string, owner?: string) => nameMentions(text, me, async (_jid, fallback) => fallback, owner);
+  assert.equal(await name("@5491100000000 hola"), "hola");
+  assert.equal(await name("@5491100000000, ¿venís?"), "¿venís?");
+  assert.equal(await name("hola @5491100000000!"), "hola!");
+  assert.equal(await name("@5491100000000 @5491100000000 hola @5491100000000"), "hola");
+  assert.equal(await name("decile a @5491100000000 que traiga pan"), "decile a @owner que traiga pan");
+  assert.equal(await name("decile a @5491100000000 que traiga pan", "you"), "decile a @you que traiga pan");
+  assert.equal(await name("@5491100000000"), "@owner", "a text that is only the mention keeps it");
+  assert.equal(await name("a\u0000b"), "ab");
 });
 
 test("irrelevant, unreadable and other events do not alert", async () => {

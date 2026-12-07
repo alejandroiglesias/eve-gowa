@@ -23,6 +23,8 @@ export type InboundOptions<Context> = {
   readonly tell: (text: string, context: Context) => Promise<void>;
   /** Messages heard from one person, and from everyone, per hour. */
   readonly perHour?: { readonly fromOne: number; readonly fromAll: number };
+  /** The word for the owner where a mention of them stays in the text. Defaults to `owner`, the word the alert uses. */
+  readonly ownerMention?: string;
 };
 
 /**
@@ -54,6 +56,7 @@ export function whatsappInbound<Context extends Background>(options: InboundOpti
       groupName,
       senderName,
       earlier: readEarlier,
+      ownerMention: options.ownerMention,
       once,
       admit({ senderJid, id }) {
         const admission = fromOne(senderJid, id);

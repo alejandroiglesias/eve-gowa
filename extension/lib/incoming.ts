@@ -58,14 +58,27 @@ export function parseIncoming(event: unknown): IncomingMessage | null {
 
 const userOf = (jid: string): string => jid.slice(0, jid.indexOf("@"));
 
+const OWNER = "\u0000";
+/** The owner's mentions that open or close the text: they only say "you were mentioned", which the alert already says. */
+const OPENING = new RegExp(`^(?:\\s*${OWNER}[\\s,:;.!?-]*)+`);
+const CLOSING = new RegExp(`(?:[\\s,]*${OWNER})+(?=[.!?…]*\\s*$)`);
+
 /**
- * Writes each mention as a name instead of a number: the owner as `owner`, the word the alert uses for the owner,
- * and anyone else by `nameOf`, or `someone`. A number typed by hand, which mentions nobody, stays as it is.
+ * Writes each mention as a name instead of a number: anyone else by `nameOf`, or `someone`, and the owner as
+ * `@` + `owner`, the word the reader uses for the owner. The owner's mentions that open or close the text are dropped,
+ * unless they are all it says. A number typed by hand, which mentions nobody, stays as it is.
  */
-export async function nameMentions(text: string, mentioned: readonly Mentioned[], nameOf: (jid: string, fallback: string) => Promise<string>): Promise<string> {
-  const names = new Map(await Promise.all(mentioned.map(async ({ jid, owner }) =>
-    [userOf(jid), owner ? "owner" : await nameOf(jid, "someone").catch(() => "someone")] as const)));
-  return text.replace(/@(\d+)/g, (token, user: string) => (names.has(user) ? `@${names.get(user)}` : token));
+export async function nameMentions(
+  text: string,
+  mentioned: readonly Mentioned[],
+  nameOf: (jid: string, fallback: string) => Promise<string>,
+  owner = "owner",
+): Promise<string> {
+  const names = new Map(await Promise.all(mentioned.map(async ({ jid, owner: isOwner }) =>
+    [userOf(jid), isOwner ? OWNER : `@${await nameOf(jid, "someone").catch(() => "someone")}`] as const)));
+  const named = text.replaceAll(OWNER, "").replace(/@(\d+)/g, (token, user: string) => names.get(user) ?? token);
+  const trimmed = named.replace(OPENING, "").replace(CLOSING, "");
+  return (trimmed.trim() === "" ? named : trimmed).replaceAll(OWNER, `@${owner}`);
 }
 
 function directMessage(from: From & { readonly chat: DirectChat }, { body, audio }: { body: string; audio?: unknown }): DirectText | DirectVoice | null {
