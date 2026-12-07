@@ -1,0 +1,18 @@
+#!/usr/bin/env sh
+# Pre-commit secret scan.
+#
+# Scans only the staged changes with the locally installed gitleaks binary and
+# blocks the commit when a secret is found or when the binary is missing.
+# Findings are redacted: gitleaks never prints the raw secret value.
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit blocked: 'gitleaks' is not installed or not on PATH." >&2
+  echo "Install it first, then re-run 'git commit'. For example:" >&2
+  echo "  macOS: brew install gitleaks" >&2
+  echo "  Linux: use your package manager or a release binary from" >&2
+  echo "         https://github.com/gitleaks/gitleaks/releases" >&2
+  echo "Gitleaks >= 8.19 is required because the hook uses the 'gitleaks git' subcommand." >&2
+  exit 1
+fi
+
+gitleaks git --pre-commit --staged --redact --verbose

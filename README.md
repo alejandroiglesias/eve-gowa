@@ -102,6 +102,7 @@ into your agent's session transcripts.
 ## Develop
 
 ```bash
+git config core.hooksPath .githooks   # scans each commit with gitleaks
 npm install
 npm run typecheck
 npm test

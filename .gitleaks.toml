@@ -1,0 +1,30 @@
+# Gitleaks' own rules, plus the private data of a WhatsApp bridge that they do not cover.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "phone-or-whatsapp-id"
+description = "A phone number or WhatsApp ID. Use one of the invented ones instead."
+regex = '''(?:^|[^\w.])(\d{11,18})(?:[^\w.]|$)'''
+secretGroup = 1
+[[rules.allowlists]]
+description = "Invented numbers"
+regexTarget = "secret"
+regexes = ['''^54911000000\d\d$''', '''^10000000000013$''', '''^120363000000000000$''', '''^251556368777322$''', '''^628123456789$''']
+
+[[rules]]
+id = "personal-email"
+description = "A personal email address"
+regex = '''(?i)[\w.+-]+@(?:gmail|googlemail|hotmail|outlook|yahoo|icloud|proton(?:mail)?)\.\w+'''
+
+[[rules]]
+id = "private-file"
+description = "Settings, databases or logs of a running agent"
+path = '''(?:^|/)(?:\.env(?:\.[^/]+)?|\.runtime/.+|[^/]+\.(?:db|sqlite|log|bundle)(?:-\w+|\.bak[^/]*)?)$'''
+[[rules.allowlists]]
+paths = ['''(?:^|/)\.env\.example$''']
+
+[[rules]]
+id = "telegram-bot-token"
+description = "A Telegram bot token"
+regex = '''\d{8,10}:AA[\w-]{33}'''
