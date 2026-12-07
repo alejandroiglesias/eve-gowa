@@ -1,6 +1,6 @@
 {
   "name": "eve-gowa",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Your own WhatsApp for AI agents through GOWA: an eve extension, or a standalone MCP server with event webhooks. Jev-scored alerts.",
   "license": "MIT",
   "repository": {

@@ -17,7 +17,7 @@ agent's address.
 ## 2. Install
 
 ```bash
-pnpm add https://github.com/alejandroiglesias/eve-gowa/releases/download/v0.1.1/eve-gowa-0.1.1.tgz
+pnpm add https://github.com/alejandroiglesias/eve-gowa/releases/download/v0.2.0/eve-gowa-0.2.0.tgz
 ```
 
 **Done when** `eve-gowa` is in the agent's `package.json`.
