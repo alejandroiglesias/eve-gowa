@@ -31,34 +31,62 @@ pnpm add https://github.com/alejandroiglesias/eve-gowa/releases/download/v0.1.1/
 
 **Done when** `eve-gowa` is in the agent's `package.json`.
 
-### 2. Run GOWA
+### 2. Deploy GOWA
 
-eve-gowa needs GOWA v9.11.0 with the patches in [`patches/`](patches/). The
-release tarball ships only `dist/`, so build GOWA from a clone of this repo:
+GOWA is a long-running server of its own, beside the agent. It needs a
+**volume** (it holds the WhatsApp session; without one, every restart unlinks
+the phone) and an HTTPS address the agent can reach.
+[`deploy/gowa.Dockerfile`](deploy/gowa.Dockerfile) builds GOWA v9.11.0 with
+the patches in [`patches/`](patches/). [`deploy/run-gowa.sh`](deploy/run-gowa.sh)
+starts it and sets all of GOWA's own settings from these variables:
+
+| Variable | Value | Matches in the mount |
+|---|---|---|
+| `GOWA_AUTH` | `user:password`, long and random: `eve:$(openssl rand -hex 24)` | `gowa.auth` |
+| `GOWA_WEBHOOK_SECRET` | `openssl rand -hex 32` | `gowa.webhookSecret` |
+| `EVE_URL` | The agent's address, such as `https://my-agent.example.com`. GOWA posts to `$EVE_URL/eve/v1/whatsapp/events` | `path` of the channel (step 5) |
+| `GOWA_PORT` | Optional. Default `$PORT`, else `3000` | — |
+
+GOWA's basic auth guards full access to the owner's WhatsApp, so keep
+`GOWA_AUTH` in the host's secret store (sealed variables on Railway).
+
+**On Railway**
+
+1. New service → **GitHub Repo** → this repo, or your fork.
+2. Variables: the table above, plus `RAILWAY_DOCKERFILE_PATH=deploy/gowa.Dockerfile`.
+3. Add a volume mounted at `/app/.runtime/gowa`.
+4. Settings → Networking → **Generate Domain** on port 3000. That address is
+   `gowa.url`.
+
+**On a server with Docker**
 
 ```bash
 git clone https://github.com/alejandroiglesias/eve-gowa && cd eve-gowa
-patches/build-gowa.sh   # needs git and Go; writes .runtime/bin/gowa
+docker build -f deploy/gowa.Dockerfile -t gowa .
+docker run -d --name gowa --restart unless-stopped \
+  -v gowa-session:/app/.runtime/gowa -p 127.0.0.1:3000:3000 \
+  -e GOWA_AUTH -e GOWA_WEBHOOK_SECRET -e EVE_URL gowa
 ```
 
-Run `.runtime/bin/gowa rest` with these settings. Each secret has the same
-value on both sides:
+Put an HTTPS reverse proxy in front of port 3000, such as Caddy with
+`gowa.example.com { reverse_proxy 127.0.0.1:3000 }`. That address is `gowa.url`.
 
-| GOWA setting | Value | Matches in the mount |
-|---|---|---|
-| `APP_BASIC_AUTH` | `user:password` | `gowa.auth` |
-| `WHATSAPP_WEBHOOK` | `https://<your-agent>/eve/v1/whatsapp/events` | `path` of the channel (step 5) |
-| `WHATSAPP_WEBHOOK_SECRET` | a random string (`openssl rand -hex 32`) | `gowa.webhookSecret` |
-| `WHATSAPP_WEBHOOK_EVENTS` | `message` | — |
-| `WHATSAPP_WEBHOOK_IGNORE_JIDS` | `@broadcast,@newsletter` | — |
-| `WHATSAPP_AUTO_DOWNLOAD_MEDIA` | `false` (the tools download what they need) | — |
-| `WHATSAPP_AUTO_MARK_READ` | `false` (the owner's chats stay unread) | — |
+**Link the owner's phone**
 
-Link the owner's phone to GOWA under a device id. The mount's `gowa.device`
-is that id.
+```bash
+GOWA_URL=https://<gowa-address> GOWA_AUTH=user:password deploy/pair.sh
+```
 
-**Done when** the agent's host reaches GOWA's address over HTTPS with the
-basic auth, and the owner's phone shows GOWA as a linked device.
+It shows a QR; scan it in WhatsApp → Linked devices → Link a device. The
+device id is `owner` (set `GOWA_DEVICE` for another), and it is the mount's
+`gowa.device`.
+
+**Done when** both of these hold:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://<gowa-address>/devices         # 401
+curl -s -u "$GOWA_AUTH" https://<gowa-address>/devices/owner/status             # "is_logged_in":true
+```
 
 ### 3. Mount the extension
 
@@ -227,6 +255,9 @@ The patches add chat times and archive state, mentions of everyone in a
 group, private media files, small downloads, and webhook retries. Some are
 proposed upstream; the pinned version and commit are in
 [`patches/build-gowa.sh`](patches/build-gowa.sh).
+
+Without Docker, `patches/build-gowa.sh` (needs git and Go) writes
+`.runtime/bin/gowa`, and `deploy/run-gowa.sh` runs it with the same variables.
 
 ## Develop
 
