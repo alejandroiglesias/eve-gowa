@@ -1,5 +1,5 @@
 import type { Chat, GroupChat } from "./chat.ts";
-import { type DirectText, type DirectVoice, type IncomingMessage, isSigned, type Mention, parseIncoming } from "./incoming.ts";
+import { type DirectText, type DirectVoice, type IncomingMessage, isSigned, type Mention, nameMentions, parseIncoming } from "./incoming.ts";
 import { parseJson } from "./json.ts";
 import type { Admission } from "./limits.ts";
 import type { Message } from "./reading.ts";
@@ -10,7 +10,8 @@ import { UNHEARD } from "./voice.ts";
 const MAX_BODY = 256 * 1024;
 
 type Told = { readonly relevance: Exclude<Relevance, "irrelevant"> };
-type Clean<T> = T extends unknown ? Omit<T, "senderJid"> : never;
+/** What the model may read: no JID of the sender or of anyone mentioned. */
+type Clean<T> = T extends unknown ? Omit<T, "senderJid" | "mentioned"> : never;
 
 /** What the owner is told about. A voice carries what was heard. A mention carries the name of its group, and is not scored. */
 type Judged =
@@ -74,8 +75,12 @@ async function tell(message: IncomingMessage, inbound: Inbound): Promise<Outcome
 
 /** Mentions are always told, texts are scored, and a voice is scored by what was heard. */
 async function judge(message: IncomingMessage, inbound: Inbound): Promise<Judged | null> {
+  if (message.why === "mention") {
+    const { senderJid: _, mentioned, ...mention } = message;
+    const [text, group] = await Promise.all([nameMentions(mention.text, mentioned, inbound.senderName), inbound.groupName(mention.chat)]);
+    return { ...mention, text, group, relevance: "mentioned" };
+  }
   const { senderJid: _, ...clean } = message;
-  if (clean.why === "mention") return { ...clean, group: await inbound.groupName(clean.chat), relevance: "mentioned" };
   if (clean.why === "direct") return scored(clean, inbound);
   const text = await inbound.hear(clean);
   return text === null ? { ...clean, text: UNHEARD, relevance: "unscored" } : scored({ ...clean, text }, inbound);

@@ -26,7 +26,7 @@ Each step ends on a **Done when** line. Finish it before the next step.
 ### 1. Install
 
 ```bash
-pnpm add https://github.com/alejandroiglesias/eve-gowa/releases/download/v0.1.0/eve-gowa-0.1.0.tgz
+pnpm add https://github.com/alejandroiglesias/eve-gowa/releases/download/v0.1.1/eve-gowa-0.1.1.tgz
 ```
 
 **Done when** `eve-gowa` is in the agent's `package.json`.

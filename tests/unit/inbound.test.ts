@@ -50,7 +50,10 @@ test("a message says when it was sent in the owner's time", () => {
 
 test("a group text is a message only when it mentions the owner", () => {
   const group = (mentions?: unknown) => parseIncoming(event({ chat_id: "1@g.us", ...(mentions === undefined ? {} : { mentions }) }));
-  assert.deepEqual(group(["2@lid", ME]), { id: "m1", chat: "1@g.us", sender: "John", senderJid: "1@g.us", text: "hello", sentAt: "t", why: "mention" });
+  assert.deepEqual(group(["2:4@lid", ME]), {
+    id: "m1", chat: "1@g.us", sender: "John", senderJid: "1@g.us", text: "hello", sentAt: "t", why: "mention",
+    mentioned: [{ jid: "2@lid", owner: false }, { jid: ME, owner: true }],
+  });
   for (const other of [undefined, [], ["2@lid"], "x"]) assert.equal(group(other), null);
   assert.equal(parseIncoming({ ...event({ chat_id: "1@g.us", mentions: [ME] }), device_id: undefined }), null);
   assert.equal(parseIncoming(event({ mentions: [ME] }))?.why, "direct");
@@ -132,6 +135,23 @@ test("a mention always alerts, with the name of its group and without a score", 
   });
   assert.equal(result.status, 202);
   assert.partialDeepStrictEqual(result.alerts, [{ why: "mention", relevance: "mentioned", group: "name of 1@g.us" }]);
+});
+
+test("a mention names the people it mentions, the owner as owner, and passes on no number", async () => {
+  const ANA = "5491100000002@s.whatsapp.net";
+  const LOST = "5491100000003@s.whatsapp.net";
+  const body = "@5491100000000 @5491100000002 @5491100000003 dinner? @5491100000004 is only typed";
+  const result = await post(JSON.stringify(event({ chat_id: "1@g.us", body, mentions: [ME, "5491100000002:7@s.whatsapp.net", LOST] })), {
+    groupName: async () => "Friends",
+    senderName: async (jid, fallback) => {
+      if (jid === ANA) return "Ana";
+      if (jid === LOST) throw new Error("GOWA is down");
+      return fallback;
+    },
+  });
+  assert.equal(result.alerts.length, 1);
+  assert.equal("text" in result.alerts[0]! && result.alerts[0].text, "@owner @Ana @someone dinner? @5491100000004 is only typed");
+  assert.doesNotMatch(JSON.stringify(result.alerts), /5491100000000|5491100000002|5491100000003/);
 });
 
 test("irrelevant, unreadable and other events do not alert", async () => {

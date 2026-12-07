@@ -1,6 +1,6 @@
 {
   "name": "eve-gowa",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "An eve extension for your own WhatsApp through GOWA: chat tools and Jev-scored alerts.",
   "license": "MIT",
   "repository": {
