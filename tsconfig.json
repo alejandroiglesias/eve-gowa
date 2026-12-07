@@ -4,5 +4,5 @@
     "allowImportingTsExtensions": true, "erasableSyntaxOnly": true, "verbatimModuleSyntax": true,
     "strict": true, "noUncheckedIndexedAccess": true, "noEmit": true, "skipLibCheck": true, "types": ["node"]
   },
-  "include": ["extension", "tests"]
+  "include": ["extension", "server", "tests"]
 }

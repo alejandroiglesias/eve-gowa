@@ -1,7 +1,7 @@
 {
   "name": "eve-gowa",
   "version": "0.1.1",
-  "description": "An eve extension for your own WhatsApp through GOWA: chat tools and Jev-scored alerts.",
+  "description": "Your own WhatsApp for AI agents through GOWA: an eve extension, or a standalone MCP server with event webhooks. Jev-scored alerts.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -43,7 +43,8 @@
     "build": "eve extension build",
     "prepare": "eve extension build",
     "typecheck": "tsc",
-    "test": "node --import ./tests/unit/mount.ts --test tests/unit/*.test.ts"
+    "test": "node --import ./tests/unit/mount.ts --test tests/unit/*.test.ts",
+    "server": "node server/main.ts"
   },
   "dependencies": {
     "@ai-sdk/typesafe-ai": "3.0.44",
@@ -51,6 +52,8 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/server": "2.4.0",
     "@types/node": "26.x",
     "eve": "1.9.0",
     "typescript": "7.0.2"

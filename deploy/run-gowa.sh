@@ -2,7 +2,7 @@
 # Runs the patched GOWA for eve-gowa. Settings come from the environment:
 #   GOWA_AUTH            basic auth, user:password (required)
 #   GOWA_WEBHOOK_SECRET  the secret GOWA signs webhooks with (required)
-#   EVE_URL              the agent's address; GOWA posts to $EVE_URL/eve/v1/whatsapp/events (required)
+#   EVE_URL              the agent's or the standalone server's address; GOWA posts to $EVE_URL/eve/v1/whatsapp/events (required)
 #   GOWA_HOST, GOWA_PORT where GOWA listens; default [::] and $PORT or 3000
 # GOWA logs messages and who they are from or to, so those log lines are dropped and long numbers masked.
 set -euo pipefail
