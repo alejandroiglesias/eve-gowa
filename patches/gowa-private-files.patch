@@ -1,0 +1,22 @@
+diff --git a/src/cmd/rest.go b/src/cmd/rest.go
+index e16f6ee..459f1f8 100644
+--- a/src/cmd/rest.go
++++ b/src/cmd/rest.go
+@@ -82,8 +82,6 @@ func restServer(_ *cobra.Command, _ []string) {
+ 	// fetch media under /statics and authenticate with the headers below.
+ 	app.Use(newCORSMiddleware())
+ 
+-	registerStoredStatic(app)
+-
+ 	app.Use(middleware.Recovery())
+ 	app.Use(middleware.RequestTimeout(middleware.DefaultRequestTimeout))
+ 	if config.AppDebug {
+@@ -162,6 +160,8 @@ func restServer(_ *cobra.Command, _ []string) {
+ 		app.Use(newBasicAuthMiddleware(account))
+ 	}
+ 
++	registerStoredStatic(app)
++
+ 	// State-changing browser requests must come from a trusted origin. Routes
+ 	// registered above (health, stored files, Chatwoot webhooks, OAuth) are
+ 	// unchanged. Non-browser clients that send no Origin or Referer are still

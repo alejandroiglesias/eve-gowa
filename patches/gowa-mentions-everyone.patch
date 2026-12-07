@@ -1,0 +1,107 @@
+diff --git a/docs/webhook-payload.md b/docs/webhook-payload.md
+index fcd9d0b..6952705 100644
+--- a/docs/webhook-payload.md
++++ b/docs/webhook-payload.md
+@@ -307,6 +307,8 @@ resolution order.
+   resolved to the phone JID where the LID store knows it; one it cannot resolve stays a LID.
+ - `mentions_lid` lists the mentions WhatsApp sent as LIDs, as sent. Omitted when there are none; `mentions` is omitted
+   when nothing is mentioned.
++- `mentions_everyone` is `true` when the message mentions the whole group (`ContextInfo.nonJIDMentions`). Omitted
++  otherwise, also when `body` only contains the same text typed by hand.
+ - Mentions in a media caption are rewritten from `@<lid>` to `@<phone>` in `body`, as they already are in text.
+ 
+ ### Reaction Message
+diff --git a/src/infrastructure/whatsapp/event_message.go b/src/infrastructure/whatsapp/event_message.go
+index cffe99b..239c399 100644
+--- a/src/infrastructure/whatsapp/event_message.go
++++ b/src/infrastructure/whatsapp/event_message.go
+@@ -389,7 +389,8 @@ func addJIDField(ctx context.Context, client *whatsmeow.Client, payload map[stri
+ // buildMentionFields adds the JIDs a message @mentions: "mentions" holds them
+ // with LIDs resolved to phone JIDs where known, and "mentions_lid" the LIDs
+ // as sent, mirroring from/from_lid. Duplicates are dropped and order is kept;
+-// both keys are omitted when nothing is mentioned.
++// both keys are omitted when nothing is mentioned. "mentions_everyone" is true
++// when the message mentions the whole group, and omitted otherwise.
+ func buildMentionFields(ctx context.Context, client *whatsmeow.Client, evt *events.Message, payload map[string]any) {
+ 	var mentions, lids []string
+ 	seen := make(map[string]bool)
+@@ -416,6 +417,9 @@ func buildMentionFields(ctx context.Context, client *whatsmeow.Client, evt *even
+ 	if len(lids) > 0 {
+ 		payload["mentions_lid"] = lids
+ 	}
++	if utils.MentionsEveryone(evt.Message) {
++		payload["mentions_everyone"] = true
++	}
+ }
+ 
+ func buildOptionalFields(ctx context.Context, client *whatsmeow.Client, evt *events.Message, msg *waE2E.Message, payload map[string]any) error {
+diff --git a/src/infrastructure/whatsapp/event_message_mentions_test.go b/src/infrastructure/whatsapp/event_message_mentions_test.go
+index cc3ba98..237d815 100644
+--- a/src/infrastructure/whatsapp/event_message_mentions_test.go
++++ b/src/infrastructure/whatsapp/event_message_mentions_test.go
+@@ -13,6 +13,7 @@ import (
+ 	"go.mau.fi/whatsmeow/types"
+ 	"go.mau.fi/whatsmeow/types/events"
+ 	waLog "go.mau.fi/whatsmeow/util/log"
++	"google.golang.org/protobuf/proto"
+ )
+ 
+ type mentionLIDStore struct {
+@@ -228,3 +229,39 @@ func TestBuildEventPayloadRepliedToSender(t *testing.T) {
+ 		})
+ 	}
+ }
++
++// Anyone can type "@all" without mentioning anyone, so the field must come from
++// nonJIDMentions and never from the body.
++func TestBuildEventPayloadMentionsEveryone(t *testing.T) {
++	quietLog(t)
++	oldAutoDownload := config.WhatsappAutoDownloadMedia
++	config.WhatsappAutoDownloadMedia = false
++	t.Cleanup(func() { config.WhatsappAutoDownloadMedia = oldAutoDownload })
++
++	everyone := func() *waE2E.ContextInfo { return &waE2E.ContextInfo{NonJIDMentions: proto.Uint32(1)} }
++	build := func(msg *waE2E.Message) map[string]any {
++		t.Helper()
++		_, payload, err := buildEventPayload(context.Background(), mentionClient(), groupMessage(msg))
++		assert.NoError(t, err)
++		return payload
++	}
++
++	for name, msg := range map[string]*waE2E.Message{
++		"text":          textWithContext("@all dinner?", everyone()),
++		"no label":      textWithContext("dinner?", everyone()),
++		"media caption": {ImageMessage: &waE2E.ImageMessage{Caption: protoString("@all look"), ContextInfo: everyone()}},
++		"ephemeral":     {EphemeralMessage: &waE2E.FutureProofMessage{Message: textWithContext("@all dinner?", everyone())}},
++	} {
++		payload := build(msg)
++		assert.Equal(t, true, payload["mentions_everyone"], name)
++		assert.NotContains(t, payload, "mentions", name)
++	}
++
++	for name, msg := range map[string]*waE2E.Message{
++		"no context":       {Conversation: protoString("@all typed by hand")},
++		"zero":             textWithContext("@all", &waE2E.ContextInfo{NonJIDMentions: proto.Uint32(0)}),
++		"only one mention": textWithContext("hi", &waE2E.ContextInfo{MentionedJID: []string{mentionPhone.String()}}),
++	} {
++		assert.NotContains(t, build(msg), "mentions_everyone", name)
++	}
++}
+diff --git a/src/pkg/utils/whatsapp.go b/src/pkg/utils/whatsapp.go
+index 5175fdb..3243608 100644
+--- a/src/pkg/utils/whatsapp.go
++++ b/src/pkg/utils/whatsapp.go
+@@ -1580,6 +1580,13 @@ func ExtractMentionedJIDs(msg *waE2E.Message) []string {
+ 	return out
+ }
+ 
++// MentionsEveryone reports whether a message @mentions the whole group. WhatsApp
++// marks that apart from mentionedJID, and the text alone does not tell: anyone
++// can type "@all" without mentioning anyone.
++func MentionsEveryone(msg *waE2E.Message) bool {
++	return ExtractContextInfo(UnwrapMessage(msg)).GetNonJIDMentions() > 0
++}
++
+ func BuildForwarded(evt *events.Message) bool {
+ 	msg := UnwrapMessage(evt.Message)
+ 	if ci := ExtractContextInfo(msg); ci != nil {

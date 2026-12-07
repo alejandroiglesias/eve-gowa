@@ -1,0 +1,13 @@
+diff --git a/src/config/settings.go b/src/config/settings.go
+index 6f92b7b..65fcf9a 100644
+--- a/src/config/settings.go
++++ b/src/config/settings.go
+@@ -75,7 +75,7 @@ var (
+ 	WhatsappSettingMaxImageSize       int64    = 20000000  // 20MB
+ 	WhatsappSettingMaxFileSize        int64    = 50000000  // 50MB
+ 	WhatsappSettingMaxVideoSize       int64    = 100000000 // 100MB
+-	WhatsappSettingMaxDownloadSize    int64    = 500000000 // 500MB
++	WhatsappSettingMaxDownloadSize    int64    = 5000000   // 5MB
+ 	WhatsappTypeUser                           = "@s.whatsapp.net"
+ 	WhatsappTypeGroup                          = "@g.us"
+ 	WhatsappTypeLid                            = "@lid"

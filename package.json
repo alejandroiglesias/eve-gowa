@@ -1,0 +1,64 @@
+{
+  "name": "eve-gowa",
+  "version": "0.1.0",
+  "description": "An eve extension for your own WhatsApp through GOWA: chat tools and Jev-scored alerts.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alejandroiglesias/eve-gowa.git"
+  },
+  "keywords": [
+    "eve",
+    "whatsapp",
+    "gowa",
+    "agent"
+  ],
+  "type": "module",
+  "eve": {
+    "extension": {
+      "source": "./extension",
+      "dist": "./dist/extension"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./tools": {
+      "types": "./dist/tools/index.d.ts",
+      "default": "./dist/tools/index.mjs"
+    },
+    "./channel": {
+      "types": "./dist/extension/lib/channel.d.ts",
+      "default": "./dist/extension/lib/channel.mjs"
+    }
+  },
+  "scripts": {
+    "build": "eve extension build",
+    "prepare": "eve extension build",
+    "typecheck": "tsc",
+    "test": "node --import ./tests/unit/mount.ts --test tests/unit/*.test.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/typesafe-ai": "3.0.44",
+    "ai": "7.0.184",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.x",
+    "eve": "1.9.0",
+    "typescript": "7.0.2"
+  },
+  "peerDependencies": {
+    "eve": "*"
+  },
+  "engines": {
+    "node": "26.x"
+  }
+}

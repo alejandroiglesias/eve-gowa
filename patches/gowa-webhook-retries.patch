@@ -1,0 +1,55 @@
+diff --git a/src/infrastructure/whatsapp/event_message_handler.go b/src/infrastructure/whatsapp/event_message_handler.go
+index 640b89a..7657099 100644
+--- a/src/infrastructure/whatsapp/event_message_handler.go
++++ b/src/infrastructure/whatsapp/event_message_handler.go
+@@ -210,6 +210,9 @@ func materializeSecretEditMessage(ctx context.Context, evt *events.Message, clie
+ 	return &cloned
+ }
+ 
++// webhookMessageDeadline is how long a message waits for a webhook that does not answer.
++const webhookMessageDeadline = 24 * time.Hour
++
+ func handleWebhookForward(ctx context.Context, evt *events.Message, client *whatsmeow.Client, preparedPoll ...*webhookPollPayload) {
+ 	// Skip webhook for protocol messages that are internal sync messages
+ 	if protocolMessage := evt.Message.GetProtocolMessage(); protocolMessage != nil {
+@@ -240,7 +243,7 @@ func handleWebhookForward(ctx context.Context, evt *events.Message, client *what
+ 		pollPayload = preparedPoll[0]
+ 	}
+ 	go func(e *events.Message, c *whatsmeow.Client, poll *webhookPollPayload) {
+-		webhookCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
++		webhookCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), webhookMessageDeadline)
+ 		defer cancel()
+ 		if err := forwardMessageToWebhook(webhookCtx, c, e, poll); err != nil {
+ 			logrus.Error("Failed forward to webhook: ", err)
+diff --git a/src/infrastructure/whatsapp/webhook.go b/src/infrastructure/whatsapp/webhook.go
+index f7e3c4a..032be9d 100644
+--- a/src/infrastructure/whatsapp/webhook.go
++++ b/src/infrastructure/whatsapp/webhook.go
+@@ -55,7 +55,8 @@ func submitWebhook(ctx context.Context, payload map[string]any, url string, webh
+ 	req.Header.Set("X-Hub-Signature-256", fmt.Sprintf("sha256=%s", signature))
+ 
+ 	var attempt int
+-	var maxAttempts = 5
++	// The wait doubles up to a minute, so the attempts outlast the caller's deadline.
++	var maxAttempts = 2000
+ 	var sleepDuration = 1 * time.Second
+ 
+ 	for attempt = 0; attempt < maxAttempts; attempt++ {
+@@ -69,7 +70,7 @@ func submitWebhook(ctx context.Context, payload map[string]any, url string, webh
+ 
+ 		resp, err := client.Do(req)
+ 		if err == nil {
+-			defer resp.Body.Close()
++			resp.Body.Close()
+ 			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+ 				logrus.Infof("Successfully submitted webhook on attempt %d", attempt+1)
+ 				return nil
+@@ -87,7 +88,7 @@ func submitWebhook(ctx context.Context, payload map[string]any, url string, webh
+ 				return pkgError.WebhookError(fmt.Sprintf("error when submit webhook after %d attempts: %v", attempt+1, ctx.Err()))
+ 			case <-time.After(sleepDuration):
+ 			}
+-			sleepDuration *= 2
++			sleepDuration = min(sleepDuration*2, time.Minute)
+ 		}
+ 	}
+ 
