@@ -54,7 +54,7 @@ export default gowa({
 | `owner.authenticator` | No | Also require this authenticator for the owner |
 | `timeZone` | Yes | IANA zone for message times, such as `Europe/Madrid` |
 | `dataDir` | Yes | A durable directory, shared by every instance of the agent (see [What is stored](../README.md#what-is-stored)) |
-| `transcriptionModel` | No | AI SDK model for voice. Default `openai/gpt-transcribe`, through the AI Gateway |
+| `transcriptionModel` | No | AI SDK model for voice. Default `microsoft/mai-transcribe-2.5`, through the AI Gateway |
 
 Jev reads `TYPESAFE_AI_API_KEY` from the environment.
 

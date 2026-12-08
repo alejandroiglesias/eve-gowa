@@ -51,7 +51,7 @@ missing or invalid:
 | `EVENT_WEBHOOK_URL`, `EVENT_WEBHOOK_SECRET` | From step 2, both or neither. The secret is at least 32 characters |
 | `TYPESAFE_AI_API_KEY` | For Jev, which scores messages |
 | `AI_GATEWAY_API_KEY` | For voice transcription through the AI Gateway |
-| `TRANSCRIPTION_MODEL` | Optional. Default `openai/gpt-transcribe` |
+| `TRANSCRIPTION_MODEL` | Optional. Default `microsoft/mai-transcribe-2.5` |
 | `DATA_DIR` | Optional in the image, which sets `/data`. Mount a volume there (see [What is stored](../README.md#what-is-stored)) |
 | `PORT`, `HOST` | Optional. Default `3000` and `::` |
 

@@ -29,6 +29,6 @@ export default defineExtension({
     /** Where sends and probed profiles are recorded. It must survive restarts. */
     dataDir: z.string().min(1),
     /** The speech model voices are heard with. */
-    transcriptionModel: z.string().min(1).default("openai/gpt-transcribe"),
+    transcriptionModel: z.string().min(1).default("microsoft/mai-transcribe-2.5"),
   }),
 });

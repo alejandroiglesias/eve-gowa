@@ -11,6 +11,10 @@ import { AUTH, serve } from "./serve.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
+test("the default transcription model is Microsoft MAI Transcribe 2.5", () => {
+  assert.equal(config.TRANSCRIPTION_MODEL, "microsoft/mai-transcribe-2.5");
+});
+
 test("a voice is heard as trimmed text", async () => {
   assert.equal(await hear(async () => bytes(" call me "), echo), "call me");
 });
