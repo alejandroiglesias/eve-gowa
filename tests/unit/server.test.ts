@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -68,11 +68,13 @@ test("an event stays under 4,000 characters, dropping the oldest context first",
   assert.ok(short.text.includes("9 xxx") && !short.text.includes("0 xxx"));
 });
 
-test("an event is signed, a refusal for good is dropped, and a passing failure is thrown for GOWA to retry", async (t) => {
+test("an event is signed, a refusal for good is dropped, and a passing failure is thrown to try again", async (t) => {
   const receiver = await serve(t, ({ url }) => ({ status: Number(url.slice(1)), body: {} }));
   const target = (status: number) => ({ url: `${receiver.url}/${status}`, secret: HOOK_SECRET });
   await deliver(target(202), { id: "m1", text: "hello" });
   await deliver(target(409), { id: "m1", text: "hello" });
+  await deliver(target(400), { id: "m1", text: "hello" });
+  await assert.rejects(deliver(target(500), { id: "m1", text: "hello" }), /HTTP 500/);
   await assert.rejects(deliver(target(503), { id: "m1", text: "hello" }), /HTTP 503/);
   await assert.rejects(deliver(target(429), { id: "m1", text: "hello" }), /HTTP 429/);
   assert.equal(sign('{"id":"m1","text":"hello"}', HOOK_SECRET), `sha256=${createHmac("sha256", HOOK_SECRET).update('{"id":"m1","text":"hello"}').digest("hex")}`);
@@ -161,18 +163,35 @@ const gowaEvent = (raw: string) =>
     headers: { "x-hub-signature-256": `sha256=${createHmac("sha256", "secret").update(raw).digest("hex")}` },
   });
 
+const mention = (id: string) =>
+  JSON.stringify({
+    event: "message",
+    device_id: ME,
+    payload: { id, chat_id: "120363000000000000@g.us", is_from_me: false, body: "@5491100000000 Are you there? Bea asked @5491100000000 too", sender_display_name: "Ana", timestamp: "t", mentions: [ME] },
+  });
+
+/** A data folder of its own for one test, removed afterwards. */
+async function dataDir(t: TestContext): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "server-data-"));
+  t.after(() => rm(dir, { recursive: true }));
+  return dir;
+}
+
+async function until(condition: () => boolean | Promise<boolean>): Promise<void> {
+  for (let tries = 0; !(await condition()); tries += 1) {
+    if (tries > 200) throw new Error("the condition never held");
+    await new Promise((done) => setTimeout(done, 10));
+  }
+}
+
 test("a mention from GOWA becomes a signed event at the webhook", async (t) => {
   const receiver = await serve(t, () => ({ status: 202, body: {} }));
   const gowa = await serve(t, () => undefined);
-  remount(t, { gowaUrl: gowa.url });
+  remount(t, { gowaUrl: gowa.url, dataDir: await dataDir(t) });
   const app = createApp({ mcpToken: TOKEN, events: { url: `${receiver.url}/hook`, secret: HOOK_SECRET } });
-  const raw = JSON.stringify({
-    event: "message",
-    device_id: ME,
-    payload: { id: "g1", chat_id: "120363000000000000@g.us", is_from_me: false, body: "@5491100000000 Are you there? Bea asked @5491100000000 too", sender_display_name: "Ana", timestamp: "t", mentions: [ME] },
-  });
-  const response = await app(gowaEvent(raw));
+  const response = await app(gowaEvent(mention("g1")));
   assert.equal(response.status, 202);
+  await until(() => receiver.seen.length > 0);
   const [posted] = receiver.seen;
   assert.ok(posted);
   const event = JSON.parse(posted.body) as { id: string; from: string; text: string };
@@ -181,6 +200,25 @@ test("a mention from GOWA becomes a signed event at the webhook", async (t) => {
   assert.match(event.text, /^You were mentioned in the WhatsApp group \(no name\):\nAre you there\? Bea asked @you too\n/);
   assert.equal(createHmac("sha256", HOOK_SECRET).update(posted.body).digest("hex"), posted.signature?.replace("sha256=", ""));
   assert.equal(SIGNATURE_HEADER, "x-hub-signature-256");
+});
+
+test("GOWA is answered once the event is stored, while the webhook does not take it", async (t) => {
+  const receiver = await serve(t, () => ({ status: 503, body: {} }));
+  const gowa = await serve(t, () => undefined);
+  const data = await dataDir(t);
+  remount(t, { gowaUrl: gowa.url, dataDir: data });
+  const app = createApp({ mcpToken: TOKEN, events: { url: `${receiver.url}/hook`, secret: HOOK_SECRET } });
+  const response = await app(gowaEvent(mention("g2")));
+  assert.equal(response.status, 202);
+  await until(() => receiver.seen.length > 0);
+  const [stored] = await readdir(join(data, "events"));
+  assert.ok(stored);
+  assert.equal(JSON.parse(await readFile(join(data, "events", stored), "utf8")).event.id, "g2");
+});
+
+test("GOWA's webhook takes only POST", async () => {
+  const response = await createApp({ mcpToken: TOKEN })(new Request(`http://server${GOWA_WEBHOOK_PATH}`));
+  assert.equal(response.status, 404);
 });
 
 test("without an event webhook, GOWA's messages are acknowledged and not scored", async () => {

@@ -12,7 +12,8 @@ export type Event = { readonly id: string; readonly text: string; readonly from?
 export type EventTarget = { readonly url: string; readonly secret: string };
 
 const MAX = { id: 200, text: 4_000, from: 120 } as const;
-const TIMEOUT_MS = 5_000;
+/** Nobody waits for the answer, and the receiver may write the notice with a model first. */
+const TIMEOUT_MS = 30_000;
 
 function heading(alert: Alert): string {
   if (alert.why === "mention") return `You were mentioned in the WhatsApp group ${alert.group || "(no name)"}:`;
@@ -42,7 +43,7 @@ const refusedForGood = (status: number) => status >= 400 && status < 500 && ![40
 
 /**
  * Posts one signed event. Resolves when the receiver took it, or refused it for good (logged, then dropped). Throws
- * when it may take it later, so that GOWA delivers the message again.
+ * when it may take it later, so that the queue tries again.
  */
 export async function deliver(target: EventTarget, event: Event, fetcher: typeof fetch = fetch): Promise<void> {
   const body = JSON.stringify(event);

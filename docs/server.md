@@ -171,9 +171,14 @@ How the server reads the receiver's answer:
 
 | Answer | The server |
 |---|---|
-| 2xx | Is done with the message |
-| 408, 425, 429, 5xx, or no answer in 5 seconds | Answers GOWA with an error, so GOWA delivers the message again and the server posts it again |
+| 2xx | Is done with the event and deletes it |
+| 408, 425, 429, 5xx, or no answer in 30 seconds | Posts it again later: after 5 seconds, then twice as long each time, at most every 5 minutes, for one day |
 | Any other 4xx | Logs the status and drops the event: the receiver will not take it |
+
+The server answers GOWA once the event is stored in `DATA_DIR`, so a
+receiver that is down for a while, or a restart of the server or GOWA,
+loses nothing. Events are posted one at a time, oldest first. After a day
+an event is old news, and the server logs and drops it.
 
 ## Try it on your own computer
 

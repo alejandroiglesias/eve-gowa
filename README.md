@@ -112,7 +112,8 @@ curl -s -u "$GOWA_AUTH" <gowa-address>/devices/owner/status             # "is_lo
   twice, so the directory must survive restarts and be shared by every
   instance. On a serverless host, `/tmp` is neither.
 - **Alerts** carry what others wrote. The extension leaves them in the agent's
-  session transcripts; the server keeps none and posts each to your webhook.
+  session transcripts. The server keeps each in the data directory until
+  your webhook takes it, at most one day, and then deletes it.
 
 ## GOWA patches
 
