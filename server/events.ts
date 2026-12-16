@@ -6,8 +6,11 @@ export const SIGNATURE_HEADER = "x-hub-signature-256";
 
 export const sign = (body: string, secret: string): string => `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
 
-/** What one event carries. `id` is stable for one message, so a receiver can drop one it already has. */
-export type Event = { readonly id: string; readonly text: string; readonly from?: string };
+/**
+ * What one event carries. `id` is stable for one message, so a receiver can drop one it already has. `sentAt` is when
+ * the message was sent, so a receiver that reads "tomorrow" later still knows which day it means.
+ */
+export type Event = { readonly id: string; readonly text: string; readonly from?: string; readonly sentAt?: string };
 
 export type EventTarget = { readonly url: string; readonly secret: string };
 
@@ -32,7 +35,9 @@ export function eventOf(alert: Alert): Event {
     earlier = next;
   }
   const context = earlier.length > 0 ? `\n\nEarlier in this chat, oldest first:\n${earlier.join("\n")}` : "";
-  return { id: alert.id.slice(0, MAX.id), from: alert.sender.slice(0, MAX.from), text: `${main}${context}${footer}` };
+  // `sentAt` is ISO 8601 with the owner's offset, or GOWA's own text when that was no time.
+  const sentAt = Number.isNaN(Date.parse(alert.sentAt)) ? {} : { sentAt: alert.sentAt };
+  return { id: alert.id.slice(0, MAX.id), from: alert.sender.slice(0, MAX.from), text: `${main}${context}${footer}`, ...sentAt };
 }
 
 /** A notice from the server itself, such as the hourly limit. */

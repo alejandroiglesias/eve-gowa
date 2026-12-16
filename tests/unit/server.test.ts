@@ -54,6 +54,7 @@ test("an event carries the message, what came before it, and the chat to answer 
     from: "Ana",
     text: `WhatsApp message:\nAre you coming?\n\nEarlier in this chat, oldest first:\nowner: See you at 8\nAna: (image)\n\nChat id: ${CHAT}`,
   });
+  assert.equal(eventOf(alert({ sentAt: "2026-12-16T01:34:00-03:00" })).sentAt, "2026-12-16T01:34:00-03:00", "it carries when the message was sent");
   const mention = eventOf({ ...alert(), why: "mention", relevance: "mentioned", group: "Family" } as Alert);
   assert.match(mention.text, /^You were mentioned in the WhatsApp group Family:/);
 });
