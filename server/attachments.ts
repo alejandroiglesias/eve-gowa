@@ -12,6 +12,9 @@ export const attachmentInput = z.strictObject({
 
 type Attachment = z.infer<typeof attachmentInput>;
 
+/** Matches the largest file a person can attach in the connected Eve app. */
+const MAX_ATTACHMENT_BYTES = 30 * 1024 * 1024;
+
 /** Neither the model nor a redirect chooses where the signed request goes. */
 async function download(target: EventTarget, id: string, fetcher: typeof fetch) {
   const receiver = new URL(target.url);
@@ -25,7 +28,7 @@ async function download(target: EventTarget, id: string, fetcher: typeof fetch) 
   if (!response.ok) return;
   const name = decodeURIComponent(response.headers.get("x-file-name") ?? "file");
   const blob = await response.blob();
-  if (!blob.size || blob.size > 3 * 1024 * 1024) return;
+  if (!blob.size || blob.size > MAX_ATTACHMENT_BYTES) return;
   return { name, blob };
 }
 
