@@ -60,7 +60,7 @@ function forwardEvents(events: EventTarget, fetcher: typeof fetch) {
  * messages go to the event webhook. Reads the mount's settings, so bind them first.
  */
 export function createApp(options: AppOptions): Handler {
-  const mcp = createMcpHandler(createWhatsAppServer, { onerror: (error) => console.warn("[mcp]", error.message) });
+  const mcp = createMcpHandler(() => createWhatsAppServer(options.events, options.fetcher), { onerror: (error) => console.warn("[mcp]", error.message) });
   const { events, fetcher = fetch } = options;
   const inbound = events ? forwardEvents(events, fetcher) : undefined;
 

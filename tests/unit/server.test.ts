@@ -226,3 +226,36 @@ test("without an event webhook, GOWA's messages are acknowledged and not scored"
   const response = await createApp({ mcpToken: TOKEN })(gowaEvent("{}"));
   assert.equal(response.status, 200);
 });
+
+test("an attachment is fetched only from the configured receiver and sent once as multipart", async (t) => {
+  const gowa = await serve(t, ({ url }) => url === "/send/image" ? { body: { results: { message_id: "img" } } }
+    : url === "/send/file" ? { body: { results: { message_id: "doc" } } } : undefined);
+  remount(t, { gowaUrl: gowa.url, dataDir: await dataDir(t) });
+  const imageId = crypto.randomUUID();
+  const documentId = crypto.randomUUID();
+  const client = await connect(t, createApp({
+    mcpToken: TOKEN, events: { url: "https://eva.example/eve/v1/events/hook", secret: HOOK_SECRET },
+    fetcher: async (url, init) => {
+      const id = String(url).split("/").pop()!;
+      assert.equal(String(url), "https://eva.example/api/attachments/hook/" + id);
+      assert.equal(new Headers(init?.headers).get(SIGNATURE_HEADER), sign("attachment:" + id, HOOK_SECRET));
+      if (id === imageId) return new Response("photo", { headers: { "content-type": "image/jpeg", "x-file-name": "photo.jpg" } });
+      if (id === documentId) return new Response("pdf", { headers: { "content-type": "application/pdf", "x-file-name": "doc.pdf" } });
+      return new Response("missing", { status: 404 });
+    },
+  }));
+  const send = (fileId: string) => client.callTool({ name: "whatsapp_send_attachment", arguments: { to: CHAT, fileId, caption: "Hola" } });
+  assert.equal((await send("https://elsewhere.example")).isError, true);
+  for (let i = 0; i < 2; i++) assert.deepEqual((await send(imageId)).structuredContent, { status: "accepted", messageId: "img" });
+  const image = gowa.seen.filter(r => r.url === "/send/image");
+  assert.equal(image.length, 1);
+  assert.ok(image[0]!.body.includes(CHAT));
+  assert.match(image[0]!.body, /name="image"; filename="photo.jpg"/);
+  assert.match(image[0]!.body, /Hola/);
+  assert.deepEqual((await send(documentId)).structuredContent, { status: "accepted", messageId: "doc" });
+  const file = gowa.seen.filter(r => r.url === "/send/file");
+  assert.equal(file.length, 1);
+  assert.match(file[0]!.body, /name="file"; filename="doc.pdf"/);
+  assert.equal((await send(crypto.randomUUID())).isError, true);
+  assert.deepEqual((await send(imageId)).structuredContent, { status: "accepted", messageId: "img" }, "the recorded send is reused after a failed download");
+});

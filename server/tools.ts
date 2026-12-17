@@ -1,3 +1,5 @@
+import { attachmentInput, sendAttachment } from "./attachments.ts";
+import type { EventTarget } from "./events.ts";
 import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/server";
 import pkg from "../package.json" with { type: "json" };
@@ -51,7 +53,7 @@ export function fitMessages(messages: readonly Message[]): Record<string, unknow
 }
 
 /** A fresh server for one request, as createMcpHandler expects. Every tool reads the mount's settings. */
-export function createWhatsAppServer(): McpServer {
+export function createWhatsAppServer(target?: EventTarget, fetcher = fetch): McpServer {
   const server = new McpServer({ name: "eve-gowa", version: pkg.version });
 
   server.registerTool(
@@ -73,7 +75,7 @@ export function createWhatsAppServer(): McpServer {
       title: "Find WhatsApp chats by name",
       description:
         "Find people and groups in the owner's WhatsApp whose name contains every word given, also those never written to. " +
-        "Returns the matching chats with their ids. If more than one matches, ask which one. `more` is true when not every match is shown: add a word.",
+        "Returns the matching chats with their ids. For a send, use a unique full name the owner wrote even if other names contain it. For several plausible recipients use choose_recipient with the matches. `more` is true when not every match is shown: add a word.",
       inputSchema: z.strictObject({ name: z.string().trim().min(1).max(100).describe("Part of a name, such as Ana or family") }),
       annotations: READ,
     },
@@ -139,6 +141,25 @@ export function createWhatsAppServer(): McpServer {
         if (delivery.status === "rejected") return failed(`Not sent to ${name}: ${delivery.reason}.`);
         return failed(`Unknown whether the message to ${name} left. Read the chat with whatsapp_read_messages before you send it again.`);
       }),
+  );
+
+  if (target) server.registerTool(
+    "whatsapp_send_attachment",
+    {
+      title: "Send a WhatsApp attachment",
+      description: "Send the attachment the owner requested. Use its UUID from /files/<UUID> as fileId, the chat id as to, and only the caption requested. Never send the private link as text.",
+      inputSchema: attachmentInput,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    input => guarded(async () => {
+      const recipient = Recipient.safeParse(input.to);
+      if (!recipient.success) return failed("Invalid recipient.");
+      const to = recipient.data;
+      const key = sendKey("attachment:" + input.fileId, { to, text: input.caption ?? "" });
+      const delivery = await deliverOnce(join(config.DATA_DIR, "sends"), key, () => sendAttachment(target, { ...input, to }, fetcher));
+      if (delivery.status === "accepted") return ok(delivery);
+      return failed(delivery.status === "rejected" ? delivery.reason : "Delivery uncertain. Check the chat before retrying.");
+    }),
   );
 
   return server;

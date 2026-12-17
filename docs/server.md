@@ -8,7 +8,8 @@ One small Node server, beside GOWA, with no eve agent:
   before a send.
 - **Events.** GOWA posts each message to the server. An important one becomes
   a signed **event** posted to a webhook you name: an agent platform's event
-  endpoint, or your own.
+  endpoint, or your own. An Eve event webhook also lets the server download
+  files the owner shared in chat to send with `whatsapp_send_attachment`.
 
 The server holds no conversation, so it cannot check that the owner asked for
 a send. The MCP client must ask the owner before each `whatsapp_send_message`.
@@ -123,7 +124,8 @@ Set the client to ask the owner before `whatsapp_send_message`. A client that
 reads tool annotations does this from `readOnlyHint: false`.
 
 **Done when** the client lists the five tools in [Tools](../README.md#tools)
-and `whatsapp_list_chats` returns the owner's chats.
+(six with an Eve event webhook, including `whatsapp_send_attachment`) and
+`whatsapp_list_chats` returns the owner's chats.
 
 ## 6. Receive events
 

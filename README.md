@@ -102,6 +102,7 @@ curl -s -u "$GOWA_AUTH" <gowa-address>/devices/owner/status             # "is_lo
 | `get_whatsapp_chat_messages` | `whatsapp_read_messages` | Reads one chat's messages, newest first |
 | `transcribe_whatsapp_voice_messages` | `whatsapp_transcribe_voice_messages` | Transcribes the voice messages of one chat, by message id |
 | `send_whatsapp_message` | `whatsapp_send_message` | Sends a text to a person or a group. The extension sends a text once per turn; the server sends the same text to the same chat once per 10 minutes |
+| — | `whatsapp_send_attachment` | Sends an image or file shared in the connected Eve app, by its file UUID. Available when an event webhook is set |
 
 ## What is stored
 
