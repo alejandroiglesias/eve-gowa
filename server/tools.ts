@@ -88,13 +88,15 @@ export function createWhatsAppServer(target?: EventTarget, fetcher = fetch): Mcp
       title: "Read a WhatsApp chat",
       description:
         "Read the messages of one WhatsApp chat, newest first. Each message has id, from (a name, or owner), at (the owner's local time), text, and media_type for media. " +
+        "Use from_owner: true to read only messages the owner wrote, such as when matching their writing style; read further back with end_time if needed. " +
         `For voice messages (media_type audio), use whatsapp_transcribe_voice_messages. ${THIRD_PARTY}`,
       inputSchema: z.strictObject({
         chat: ChatId,
-        limit: z.int().min(1).max(MAX_MESSAGES).default(MAX_MESSAGES).describe("How many messages to read"),
+        limit: z.int().min(1).max(MAX_MESSAGES).default(MAX_MESSAGES).describe("How many messages to read; with from_owner, how many owner messages to return"),
         search: z.string().min(1).max(200).optional().describe("Only messages with this text"),
         start_time: Time.describe("Only messages after this time: ISO 8601 with offset, such as 2026-12-01T09:00:00-03:00"),
         end_time: Time.describe("Only messages before this time: ISO 8601 with offset. To read further back, pass the `at` of the oldest message you have"),
+        from_owner: z.boolean().optional().describe("Only messages the owner wrote"),
       }),
       annotations: READ,
     },

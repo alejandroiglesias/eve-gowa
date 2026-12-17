@@ -141,6 +141,19 @@ test("a read goes to GOWA, and a GOWA failure is an error the model can act on",
   assert.equal(invalid.isError, true);
 });
 
+test("reading only the owner's messages works through the MCP tool", async (t) => {
+  const messages = [
+    { id: "m1", content: "other", timestamp: "2026-12-01T13:00:00Z", is_from_me: false, sender_jid: CHAT, media_type: "" },
+    { id: "m2", content: "mine", timestamp: "2026-12-01T13:01:00Z", is_from_me: true, sender_jid: ME, media_type: "" },
+  ];
+  const gowa = await serve(t, ({ url }) => (url.startsWith("/chat/") ? { body: { results: { data: messages } } } : undefined));
+  remount(t, { gowaUrl: gowa.url });
+  const client = await connect(t, createApp({ mcpToken: TOKEN }));
+  const read = await client.callTool({ name: "whatsapp_read_messages", arguments: { chat: CHAT, from_owner: true } });
+  assert.equal(read.isError, undefined);
+  assert.deepEqual((read.structuredContent as { messages: { id: string; from: string }[] }).messages.map(({ id, from }) => [id, from]), [["m2", "owner"]]);
+});
+
 test("a send goes out once, also when the client calls again", async (t) => {
   const gowa = await serve(t, ({ url }) => (url === "/send/message" ? { body: { results: { message_id: "w1" } } } : undefined));
   const dataDir = await mkdtemp(join(tmpdir(), "eve-gowa-"));

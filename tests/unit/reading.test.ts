@@ -81,6 +81,41 @@ test("the filters reach GOWA, without those left out", async (t) => {
   assert.equal((await read([], { limit: 7, search: "a&b", end_time: undefined })).asked, "/chat/1%40g.us/messages?limit=7&search=a%26b");
 });
 
+test("from_owner returns only the owner's messages and never sends the flag to GOWA", async (t) => {
+  const read = await gowa(t);
+  const { asked, messages } = await read([
+    message({ id: "a", content: "other", is_from_me: false }),
+    message({ id: "b", content: "mine", is_from_me: true }),
+    message({ id: "c", content: "other again", is_from_me: false }),
+  ], { limit: 2, from_owner: true });
+  assert.equal(asked, "/chat/1%40g.us/messages?limit=50");
+  assert.deepEqual(messages, [{ id: "b", from: "owner", at: "t", text: "mine" }]);
+});
+
+test("from_owner reads older pages until it has enough owner messages", async (t) => {
+  const first = Array.from({ length: 50 }, (_, i) => message({
+    id: `a${i}`,
+    timestamp: i === 49 ? "2026-12-01T10:00:00Z" : "2026-12-01T12:00:00Z",
+    is_from_me: i === 10,
+  }));
+  const second = Array.from({ length: 50 }, (_, i) => message({
+    id: `b${i}`,
+    timestamp: "2026-12-01T09:00:00Z",
+    is_from_me: i < 2,
+  }));
+  const { seen, url } = await serve(t, (asked) => {
+    if (asked.url === "/user/my/contacts/detailed") return { body: { results: { data: [] } } };
+    const params = new URL(asked.url, "http://gowa").searchParams;
+    return { body: { results: { data: params.has("end_time") ? second : first } } };
+  });
+  remount(t, { gowaUrl: url });
+  const messages = await readMessages(Chat.parse("1@g.us"), { limit: 3, from_owner: true });
+  assert.deepEqual(messages.map(({ id, from }) => [id, from]), [["a10", "owner"], ["b0", "owner"], ["b1", "owner"]]);
+  const requests = seen.filter((asked) => asked.url.startsWith("/chat/"));
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1]?.url, "/chat/1%40g.us/messages?limit=50&end_time=2026-12-01T07%3A00%3A00-03%3A00");
+});
+
 test("what was said before a message is the last 10 others of the last 30 minutes, oldest first and cut short", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-01T22:00:00Z") });
   const newestFirst = Array.from({ length: 12 }, (_, i) => message({ id: `m${i}`, content: i === 1 ? "x".repeat(1_001) : `${i}` }));
