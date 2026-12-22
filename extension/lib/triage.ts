@@ -1,5 +1,4 @@
-import { typeSafeAi } from "@ai-sdk/typesafe-ai";
-import { type DecisionModel, decide } from "eve/ai";
+import type { DecisionModel } from "eve/ai";
 
 // Edit this to change what interrupts the owner.
 const IMPORTANT = {
@@ -28,11 +27,22 @@ export function relevanceOf(probability: number): Relevance {
 /** What Jev is shown of a message. */
 export type Scorable = { readonly sender: string; readonly text: string };
 
+let defaultModel: DecisionModel | undefined;
+
+async function jevModel(): Promise<DecisionModel> {
+  if (!defaultModel) {
+    const { typeSafeAi } = await import("@ai-sdk/typesafe-ai");
+    defaultModel = typeSafeAi.decisionModel("jev-1.14.0");
+  }
+  return defaultModel;
+}
+
 /** Jev scores relevance only. It never grants or removes permissions. */
-export async function triage(message: Scorable, model: DecisionModel = typeSafeAi.decisionModel("jev-1.14.0")): Promise<Relevance> {
+export async function triage(message: Scorable, model?: DecisionModel): Promise<Relevance> {
   try {
+    const [{ decide }, resolved] = await Promise.all([import("eve/ai"), model ? Promise.resolve(model) : jevModel()]);
     const { answers } = await decide({
-      model,
+      model: resolved,
       state: { sender: message.sender, message: message.text },
       questions: { important: IMPORTANT },
       maxRetries: 0,

@@ -1,4 +1,4 @@
-import { transcribe } from "ai";
+import type { transcribe } from "ai";
 import { z } from "zod";
 import type { Chat } from "./chat.ts";
 import { config } from "./config.ts";
@@ -13,7 +13,8 @@ export type SpeechModel = Parameters<typeof transcribe>[0]["model"];
 /** What a voice says, or null if it could not be heard. It never throws: an unheard voice must not be lost. */
 export async function hear(audio: () => Promise<Uint8Array>, model: SpeechModel = config.TRANSCRIPTION_MODEL): Promise<string | null> {
   try {
-    const { text } = await transcribe({ model, audio: await audio(), maxRetries: 0, abortSignal: AbortSignal.timeout(TIMEOUT_MS) });
+    const [{ transcribe: runTranscribe }, bytes] = await Promise.all([import("ai"), audio()]);
+    const { text } = await runTranscribe({ model, audio: bytes, maxRetries: 0, abortSignal: AbortSignal.timeout(TIMEOUT_MS) });
     return text.trim() || null;
   } catch (error) {
     console.warn("[voice] not heard", error instanceof Error ? error.name : "");

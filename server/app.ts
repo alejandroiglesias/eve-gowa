@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { type AlertEnd, whatsappInbound } from "../extension/lib/channel.ts";
+import { type AlertEnd, whatsappInbound } from "../extension/lib/inbound-handler.ts";
 import { config } from "../extension/lib/config.ts";
 import { sameSecret } from "../extension/lib/secret.ts";
 import { deliver, type EventTarget, eventOf, noticeOf } from "./events.ts";

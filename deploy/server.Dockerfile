@@ -9,4 +9,4 @@ COPY extension extension
 COPY server server
 ENV NODE_ENV=production DATA_DIR=/data EVE_TELEMETRY_DISABLED=1
 EXPOSE 3000
-CMD ["sh", "-c", "umask 077 && mkdir -p \"$DATA_DIR\" && exec node server/main.ts"]
+CMD ["sh", "-c", "umask 077 && mkdir -p \"$DATA_DIR\" && exec node --max-old-space-size=96 --optimize-for-size server/main.ts"]
