@@ -8,8 +8,8 @@ const exec = promisify(execFile);
 
 /** Heavy SDKs that must stay lazy-loaded so the standalone server boots fast and light. */
 const LAZY_AT_STARTUP = ["eve/channels", "eve/ai", "ai", "@ai-sdk/typesafe-ai"];
-/** Startup RSS ceiling in MB (measured ~50 MB vs ~111 MB before lazy loading). */
-const MAX_STARTUP_RSS_MB = 75;
+/** OS-independent V8 heap ceiling in MB (measured ~22 MB heapTotal vs ~70 MB before lazy loading). */
+const MAX_STARTUP_HEAP_TOTAL_MB = 35;
 
 test("the standalone server boots within its memory budget without eagerly loading heavy SDKs", async () => {
   const probe = `
@@ -31,15 +31,20 @@ test("the standalone server boots within its memory budget without eagerly loadi
     });
     const app = createApp({ mcpToken: "a".repeat(32), events: { url: "http://127.0.0.1:1/e", secret: "b".repeat(32) } });
     const res = await app(new Request("http://localhost/health"));
-    const rssMB = process.memoryUsage().rss / 1_048_576;
-    console.log(JSON.stringify({ status: res.status, rssMB: Number(rssMB.toFixed(1)), loaded }));
+    const mem = process.memoryUsage();
+    console.log(JSON.stringify({
+      status: res.status,
+      heapUsedMB: Number((mem.heapUsed / 1_048_576).toFixed(1)),
+      heapTotalMB: Number((mem.heapTotal / 1_048_576).toFixed(1)),
+      loaded,
+    }));
   `;
   const { stdout } = await exec(process.execPath, ["--max-old-space-size=96", "--optimize-for-size", "--input-type=module", "-e", probe], {
     cwd: process.cwd(),
   });
-  const result = JSON.parse(stdout.trim()) as { status: number; rssMB: number; loaded: string[] };
+  const result = JSON.parse(stdout.trim()) as { status: number; heapUsedMB: number; heapTotalMB: number; loaded: string[] };
   assert.equal(result.status, 200);
-  assert.ok(result.rssMB < MAX_STARTUP_RSS_MB, `startup RSS ${result.rssMB} MB exceeded budget ${MAX_STARTUP_RSS_MB} MB`);
+  assert.ok(result.heapTotalMB < MAX_STARTUP_HEAP_TOTAL_MB, `startup heapTotal ${result.heapTotalMB} MB (heapUsed ${result.heapUsedMB} MB) exceeded budget ${MAX_STARTUP_HEAP_TOTAL_MB} MB`);
   const eager = LAZY_AT_STARTUP.filter((pkg) => result.loaded.some((spec) => spec === pkg || spec.startsWith(`${pkg}/`)));
   assert.deepEqual(eager, [], `heavy modules loaded eagerly at startup: ${eager.join(", ")}`);
 });
