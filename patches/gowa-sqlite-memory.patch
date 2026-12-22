@@ -1,0 +1,72 @@
+diff --git a/src/pkg/sqlite/sqlite_cgo.go b/src/pkg/sqlite/sqlite_cgo.go
+index 0a20b95..39cbd21 100644
+--- a/src/pkg/sqlite/sqlite_cgo.go
++++ b/src/pkg/sqlite/sqlite_cgo.go
+@@ -25,6 +25,12 @@ func FormatChatStorageURI(baseURI string, enableWAL bool, enableFK bool) string
+ 	if enableFK {
+ 		q.Set("_foreign_keys", "on")
+ 	}
++	if !q.Has("_cache_size") {
++		q.Set("_cache_size", "-1000")
++	}
++	if !q.Has("_mmap_size") {
++		q.Set("_mmap_size", "0")
++	}
+ 	u.RawQuery = q.Encode()
+ 	return u.String()
+ }
+diff --git a/src/pkg/sqlite/sqlite_memory_test.go b/src/pkg/sqlite/sqlite_memory_test.go
+new file mode 100644
+index 0000000..c739e5d
+--- /dev/null
++++ b/src/pkg/sqlite/sqlite_memory_test.go
+@@ -0,0 +1,32 @@
++package sqlite
++
++import (
++	"database/sql"
++	"path/filepath"
++	"testing"
++)
++
++func TestFormatChatStorageURIBoundsSQLiteMemory(t *testing.T) {
++	uri := FormatChatStorageURI("file:"+filepath.Join(t.TempDir(), "test.db"), true, true)
++	db, err := sql.Open(DriverName, uri)
++	if err != nil {
++		t.Fatalf("open sqlite: %v", err)
++	}
++	defer db.Close()
++
++	var cacheSize int
++	if err := db.QueryRow("PRAGMA cache_size").Scan(&cacheSize); err != nil {
++		t.Fatalf("PRAGMA cache_size: %v", err)
++	}
++	if cacheSize != -1000 {
++		t.Errorf("PRAGMA cache_size = %d, want -1000", cacheSize)
++	}
++
++	var mmapSize int
++	if err := db.QueryRow("PRAGMA mmap_size").Scan(&mmapSize); err != nil {
++		t.Fatalf("PRAGMA mmap_size: %v", err)
++	}
++	if mmapSize != 0 {
++		t.Errorf("PRAGMA mmap_size = %d, want 0", mmapSize)
++	}
++}
+diff --git a/src/pkg/sqlite/sqlite_purego.go b/src/pkg/sqlite/sqlite_purego.go
+index cb312d4..811f8d5 100644
+--- a/src/pkg/sqlite/sqlite_purego.go
++++ b/src/pkg/sqlite/sqlite_purego.go
+@@ -19,6 +19,12 @@ func FormatChatStorageURI(baseURI string, enableWAL bool, enableFK bool) string
+ 	if enableFK {
+ 		pragmaParams = append(pragmaParams, "_pragma=foreign_keys(1)")
+ 	}
++	if !strings.Contains(baseURI, "cache_size") {
++		pragmaParams = append(pragmaParams, "_pragma=cache_size(-1000)")
++	}
++	if !strings.Contains(baseURI, "mmap_size") {
++		pragmaParams = append(pragmaParams, "_pragma=mmap_size(0)")
++	}
+ 
+ 	if len(pragmaParams) == 0 {
+ 		return baseURI
