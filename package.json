@@ -44,6 +44,7 @@
     "prepare": "eve extension build",
     "typecheck": "tsc",
     "test": "node --import ./tests/unit/mount.ts --test tests/unit/*.test.ts",
+    "test:gowa": "patches/test-gowa.sh",
     "server": "node server/main.ts"
   },
   "dependencies": {
