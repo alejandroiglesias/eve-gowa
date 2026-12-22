@@ -1,0 +1,253 @@
+diff --git a/src/cmd/root.go b/src/cmd/root.go
+index 47de1c9..1095ea5 100644
+--- a/src/cmd/root.go
++++ b/src/cmd/root.go
+@@ -258,6 +258,9 @@ func initEnvConfig() {
+ 		}
+ 		config.WhatsappWebhookIgnoreJids = jids
+ 	}
++	if viper.IsSet("whatsapp_webhook_only_actionable") {
++		config.WhatsappWebhookOnlyActionable = viper.GetBool("whatsapp_webhook_only_actionable")
++	}
+ 	if !rootCmd.PersistentFlags().Changed("webhook-all-device-receipts") && viper.IsSet("whatsapp_webhook_all_device_receipts") {
+ 		config.WhatsappWebhookAllDeviceReceipts = viper.GetBool("whatsapp_webhook_all_device_receipts")
+ 	}
+diff --git a/src/config/settings.go b/src/config/settings.go
+index 65fcf9a..ec14c15 100644
+--- a/src/config/settings.go
++++ b/src/config/settings.go
+@@ -68,6 +68,7 @@ var (
+ 	WhatsappWebhookInsecureSkipVerify = false          // Skip TLS certificate verification for webhooks (insecure)
+ 	WhatsappWebhookEvents             []string         // Whitelist of events to forward to webhook (empty = all events)
+ 	WhatsappWebhookIgnoreJids         []string         // JIDs (or "@g.us"/"@s.whatsapp.net"/"@lid" wildcards) to skip when forwarding to webhooks
++	WhatsappWebhookOnlyActionable     = false          // Forward only incoming direct texts/voices and group messages mentioning the device or everyone
+ 	WhatsappWebhookAllDeviceReceipts           = false // Forward receipts from all linked devices, not only the primary device
+ 	WhatsappWebhookDeviceMergeGlobal           = false // Per-device webhook adds to the global WHATSAPP_WEBHOOK targets instead of replacing them
+ 	WhatsappAutoRejectCall                     = false // Auto-reject incoming calls
+diff --git a/src/infrastructure/whatsapp/event_message.go b/src/infrastructure/whatsapp/event_message.go
+index 239c399..3ac04bb 100644
+--- a/src/infrastructure/whatsapp/event_message.go
++++ b/src/infrastructure/whatsapp/event_message.go
+@@ -3,6 +3,8 @@ package whatsapp
+ import (
+ 	"context"
+ 	"regexp"
++	"slices"
++	"strings"
+ 	"time"
+ 
+ 	"go.mau.fi/whatsmeow"
+@@ -46,6 +48,10 @@ func forwardMessageToWebhook(ctx context.Context, client *whatsmeow.Client, evt
+ 		return err
+ 	}
+ 
++	if config.WhatsappWebhookOnlyActionable && !shouldForwardActionableMessage(webhookEvent) {
++		return nil
++	}
++
+ 	payload := map[string]any{
+ 		"event":     webhookEvent.Event,
+ 		"device_id": webhookEvent.DeviceID,
+@@ -55,6 +61,40 @@ func forwardMessageToWebhook(ctx context.Context, client *whatsmeow.Client, evt
+ 	return forwardPayloadToConfiguredWebhooks(ctx, payload, webhookEvent.Event)
+ }
+ 
++// shouldForwardActionableMessage matches eve-gowa's parseIncoming filter so
++// non-actionable events (own messages, empty/protocol envelopes, and group
++// messages that do not mention the owner or everyone) never wake the receiver.
++func shouldForwardActionableMessage(event *WebhookEvent) bool {
++	if event == nil || event.Event != EventTypeMessage {
++		return true
++	}
++	if isFromMe, _ := event.Payload["is_from_me"].(bool); isFromMe {
++		return false
++	}
++	chatID, _ := event.Payload["chat_id"].(string)
++	isGroup := strings.HasSuffix(chatID, config.WhatsappTypeGroup)
++	isDirect := strings.HasSuffix(chatID, config.WhatsappTypeUser) || strings.HasSuffix(chatID, config.WhatsappTypeLid)
++	if !isGroup && !isDirect {
++		return false
++	}
++	body, _ := event.Payload["body"].(string)
++	hasBody := strings.TrimSpace(body) != ""
++	if !isGroup {
++		return hasBody || event.Payload["audio"] != nil
++	}
++	if !hasBody {
++		return false
++	}
++	if everyone, _ := event.Payload["mentions_everyone"].(bool); everyone {
++		return true
++	}
++	if event.DeviceID == "" {
++		return false
++	}
++	mentions, _ := event.Payload["mentions"].([]string)
++	return slices.Contains(mentions, event.DeviceID)
++}
++
+ func isReactionMessage(evt *events.Message) bool {
+ 	if evt == nil || evt.Message == nil {
+ 		return false
+diff --git a/src/infrastructure/whatsapp/event_message_filter_test.go b/src/infrastructure/whatsapp/event_message_filter_test.go
+new file mode 100644
+index 0000000..6a5ac5f
+--- /dev/null
++++ b/src/infrastructure/whatsapp/event_message_filter_test.go
+@@ -0,0 +1,141 @@
++package whatsapp
++
++import (
++	"testing"
++)
++
++func TestShouldForwardActionableMessage(t *testing.T) {
++	owner := "5491100000011@s.whatsapp.net"
++	other := "5491100000012@s.whatsapp.net"
++	group := "120363000000000000@g.us"
++
++	cases := []struct {
++		name  string
++		event *WebhookEvent
++		want  bool
++	}{
++		{
++			name: "direct text from someone else",
++			event: &WebhookEvent{
++				Event:    EventTypeMessage,
++				DeviceID: owner,
++				Payload:  map[string]any{"chat_id": other, "is_from_me": false, "body": "hola"},
++			},
++			want: true,
++		},
++		{
++			name: "direct voice without body",
++			event: &WebhookEvent{
++				Event:    EventTypeMessage,
++				DeviceID: owner,
++				Payload:  map[string]any{"chat_id": other, "is_from_me": false, "audio": map[string]any{"url": "https://example.invalid/a.oga"}},
++			},
++			want: true,
++		},
++		{
++			name: "direct empty or senderKeyDistributionMessage",
++			event: &WebhookEvent{
++				Event:    EventTypeMessage,
++				DeviceID: owner,
++				Payload:  map[string]any{"chat_id": other, "is_from_me": false},
++			},
++			want: false,
++		},
++		{
++			name: "direct whitespace-only body without audio",
++			event: &WebhookEvent{
++				Event:    EventTypeMessage,
++				DeviceID: owner,
++				Payload:  map[string]any{"chat_id": other, "is_from_me": false, "body": "   "},
++			},
++			want: false,
++		},
++		{
++			name: "direct from owner",
++			event: &WebhookEvent{
++				Event:    EventTypeMessage,
++				DeviceID: owner,
++				Payload:  map[string]any{"chat_id": other, "is_from_me": true, "body": "sent by me"},
++			},
++			want: false,
++		},
++		{
++			name: "group mention of owner",
++			event: &WebhookEvent{
++				Event:    EventTypeMessage,
++				DeviceID: owner,
++				Payload:  map[string]any{"chat_id": group, "is_from_me": false, "body": "@5491100000011 ping", "mentions": []string{owner}},
++			},
++			want: true,
++		},
++		{
++			name: "group mention of everyone",
++			event: &WebhookEvent{
++				Event:    EventTypeMessage,
++				DeviceID: owner,
++				Payload:  map[string]any{"chat_id": group, "is_from_me": false, "body": "@all update", "mentions_everyone": true},
++			},
++			want: true,
++		},
++		{
++			name: "group message without mention",
++			event: &WebhookEvent{
++				Event:    EventTypeMessage,
++				DeviceID: owner,
++				Payload:  map[string]any{"chat_id": group, "is_from_me": false, "body": "chatter"},
++			},
++			want: false,
++		},
++		{
++			name: "group mention of someone else",
++			event: &WebhookEvent{
++				Event:    EventTypeMessage,
++				DeviceID: owner,
++				Payload:  map[string]any{"chat_id": group, "is_from_me": false, "body": "hey", "mentions": []string{other}},
++			},
++			want: false,
++		},
++		{
++			name: "group voice without body",
++			event: &WebhookEvent{
++				Event:    EventTypeMessage,
++				DeviceID: owner,
++				Payload:  map[string]any{"chat_id": group, "is_from_me": false, "audio": map[string]any{"url": "https://example.invalid/a.oga"}, "mentions_everyone": true},
++			},
++			want: false,
++		},
++		{
++			name: "group mention from owner",
++			event: &WebhookEvent{
++				Event:    EventTypeMessage,
++				DeviceID: owner,
++				Payload:  map[string]any{"chat_id": group, "is_from_me": true, "body": "@all", "mentions_everyone": true},
++			},
++			want: false,
++		},
++		{
++			name: "broadcast chat ignored",
++			event: &WebhookEvent{
++				Event:    EventTypeMessage,
++				DeviceID: owner,
++				Payload:  map[string]any{"chat_id": "status@broadcast", "is_from_me": false, "body": "story"},
++			},
++			want: false,
++		},
++		{
++			name: "non-message event untouched",
++			event: &WebhookEvent{
++				Event:    EventTypeMessageReaction,
++				DeviceID: owner,
++				Payload:  map[string]any{"chat_id": other, "is_from_me": false},
++			},
++			want: true,
++		},
++	}
++
++	for _, tc := range cases {
++		if got := shouldForwardActionableMessage(tc.event); got != tc.want {
++			t.Errorf("%s: shouldForwardActionableMessage() = %v, want %v", tc.name, got, tc.want)
++		}
++	}
++}
+diff --git a/src/infrastructure/whatsapp/event_message_handler.go b/src/infrastructure/whatsapp/event_message_handler.go
+index 7657099..eceed7f 100644
+--- a/src/infrastructure/whatsapp/event_message_handler.go
++++ b/src/infrastructure/whatsapp/event_message_handler.go
+@@ -236,6 +236,10 @@ func handleWebhookForward(ctx context.Context, evt *events.Message, client *what
+ 		return
+ 	}
+ 
++	if config.WhatsappWebhookOnlyActionable && evt.Info.IsFromMe {
++		return
++	}
++
+ 	// Forward to webhook if any webhook is configured (global or per-device)
+ 	// The forwardPayloadToConfiguredWebhooks function itself handles the no-op case
+ 	var pollPayload *webhookPollPayload
